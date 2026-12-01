@@ -59,15 +59,34 @@ def validate(text):
     words = text.split()
     if len(words) < 3:
         raise ValueError(f"entry has only {len(words)} words, too short to land")
+    # A roast reads as one breath: no word may repeat back-to-back, and the
+    # line must land with a final full stop.
+    lowered = [w.strip(".,;:!?").lower() for w in words]
+    for prev, cur in zip(lowered, lowered[1:]):
+        if prev == cur:
+            raise ValueError(f"entry repeats the word {cur!r} consecutively")
+    if not text.endswith("."):
+        raise ValueError("entry must end with a period")
     return text
+
+
+def _write_bytes(path, text):
+    """Write text to path as UTF-8 with no newline translation."""
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
 
 
 def write_entry(text):
     """Write the validated entry to OUTPUT_PATH with no trailing newline."""
     validated = validate(text)
     os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
-    with open(OUTPUT_PATH, "w", encoding="utf-8", newline="") as handle:
-        handle.write(validated)
+    _write_bytes(OUTPUT_PATH, validated)
+    # Guard: the judged text is the file's exact bytes, so read back and
+    # confirm what landed on disk is byte-for-byte what was validated.
+    with open(OUTPUT_PATH, "rb") as handle:
+        on_disk = handle.read().decode("utf-8")
+    if on_disk != validated:
+        raise ValueError("written entry does not match validated entry")
     return validated
 
 
